@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keyCode, keySequence } from '../src/key-sequence.ts';
+import { keyCode, keySequence, virtualKeySequence } from '../src/key-sequence.ts';
 
 test('keySequence releases both keys of a held modifier, sends the chord, restores the left key and releases the letter last', () => {
   assert.deepEqual(keySequence({ shift: false, key: 'v' }, ['Super'], ['Super']), [
@@ -80,4 +80,24 @@ test('keyCode gives the PC keyboard codes of the modifier keys', () => {
     (['Shift_L', 'Shift_R', 'Control_L', 'Control_R', 'Alt_L', 'Alt_R', 'Super_L', 'Super_R'] as const).map((name) => keyCode(name, null)),
     [50, 62, 37, 105, 64, 108, 133, 134],
   );
+});
+
+test('virtualKeySequence sends Ctrl+key and releases Ctrl last', () => {
+  assert.deepEqual(virtualKeySequence({ shift: false, key: 'c' }), [
+    ['Control_L', true],
+    ['c', true],
+    ['c', false],
+    ['Control_L', false],
+  ]);
+});
+
+test('virtualKeySequence sends Ctrl+Shift+key to a terminal and releases Shift before Ctrl', () => {
+  assert.deepEqual(virtualKeySequence({ shift: true, key: 'v' }), [
+    ['Control_L', true],
+    ['Shift_L', true],
+    ['v', true],
+    ['v', false],
+    ['Shift_L', false],
+    ['Control_L', false],
+  ]);
 });

@@ -3,9 +3,13 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { keysFor, type ClipboardAction, type ClipboardContent } from '@leike/core';
-import { keyCode, keySequence, type KeyEvent, type Modifier, type PressedKey } from './key-sequence.ts';
+import { keyCode, keySequence, virtualKeySequence, type KeyEvent, type Modifier, type PressedKey } from './key-sequence.ts';
+import { getDefaultSeat, usesVirtualKeyboardInjector } from './shell-compat.ts';
 
 const M = Clutter.ModifierType;
+const heldModifiers =
+  M.SHIFT_MASK | M.CONTROL_MASK | M.MOD1_MASK | M.MOD3_MASK | M.MOD4_MASK | M.MOD5_MASK | M.SUPER_MASK | M.HYPER_MASK | M.META_MASK;
+const giveUpMs = 2000;
 const modifierMasks: ReadonlyArray<[Modifier, number]> = [
   ['Shift', M.SHIFT_MASK],
   ['Control', M.CONTROL_MASK],
@@ -54,18 +58,19 @@ class StandInFocus extends Clutter.InputFocus {
 }
 
 /**
- * Sends Ctrl+C/V/X, or Ctrl+Shift+C/V/X to a terminal, to the focused window
- * at the key press of the shortcut, while the modifiers of the shortcut are
- * physically down. A terminal also gets Ctrl+V for an image paste, see keysFor.
+ * Sends Ctrl+C/V/X, or Ctrl+Shift+C/V/X to a terminal, to the focused window.
+ * A terminal also gets Ctrl+V for an image paste, see keysFor.
  *
- * The keys go out as input method keys (forward_key). Mutter applies such a
- * key to the modifier state of the application only. So a forwarded Super
- * release clears Super for the application, and the Mutter shortcuts still
- * see the physical key. See ADR-0013.
+ * On GNOME 46, the keys go out at the key press as input method keys
+ * (forward_key, ADR-0013). On GNOME 51, forward_key zeroes depressed_mods so
+ * Wayland clients receive unmodified keys; the injector instead waits for the
+ * user to release all modifiers and sends the chord through a Clutter virtual
+ * keyboard (ADR-0016).
  */
 export class Injector {
-  /** The modifiers whose left key the application has from a restore. */
+  /** The modifiers whose left key the application has from a restore (ADR-0013). */
   private restored: Modifier[] = [];
+  private virtualDevice: Clutter.VirtualInputDevice | null = null;
   private pollSourceId = 0;
   private refocusSourceId = 0;
 
@@ -73,10 +78,18 @@ export class Injector {
   constructor(
     private readonly terminalWmClasses: () => readonly string[],
     private readonly clipboardContent: () => ClipboardContent,
-  ) {}
+  ) {
+    if (usesVirtualKeyboardInjector()) {
+      this.virtualDevice = getDefaultSeat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    }
+  }
 
   /** Call it in the handler of the key press of a shortcut. */
   send(action: ClipboardAction): void {
+    if (this.virtualDevice !== null) {
+      this.sendVirtual(action);
+      return;
+    }
     this.forwardChord(action, currentKeyPress());
   }
 
@@ -86,6 +99,15 @@ export class Injector {
    * so the keys go out a moment later.
    */
   sendAfterRefocus(action: ClipboardAction): void {
+    if (this.virtualDevice !== null) {
+      this.cancelTimers();
+      this.refocusSourceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, refocusDelayMs, () => {
+        this.refocusSourceId = 0;
+        this.sendVirtual(action);
+        return GLib.SOURCE_REMOVE;
+      });
+      return;
+    }
     const pressed = currentKeyPress();
     this.removeRefocusSource();
     this.refocusSourceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, refocusDelayMs, () => {
@@ -96,12 +118,53 @@ export class Injector {
   }
 
   destroy(): void {
+    this.cancelTimers();
+    if (this.virtualDevice !== null) {
+      this.virtualDevice = null;
+      return;
+    }
+    this.releaseRestored(this.restored);
+  }
+
+  private cancelTimers(): void {
     this.removeRefocusSource();
     if (this.pollSourceId !== 0) {
       GLib.source_remove(this.pollSourceId);
       this.pollSourceId = 0;
     }
-    this.releaseRestored(this.restored);
+  }
+
+  private sendVirtual(action: ClipboardAction): void {
+    this.cancelTimers();
+    if (this.trySendVirtual(action)) {
+      return;
+    }
+    const start = GLib.get_monotonic_time();
+    this.pollSourceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, pollMs, () => {
+      if (this.trySendVirtual(action)) {
+        this.pollSourceId = 0;
+        return GLib.SOURCE_REMOVE;
+      }
+      if (GLib.get_monotonic_time() - start > giveUpMs * 1000) {
+        console.warn(`Leike: did not send ${action}, a modifier key was still down after ${giveUpMs} ms`);
+        this.pollSourceId = 0;
+        return GLib.SOURCE_REMOVE;
+      }
+      return GLib.SOURCE_CONTINUE;
+    });
+  }
+
+  private trySendVirtual(action: ClipboardAction): boolean {
+    if (this.virtualDevice === null || (global.get_pointer()[2] & heldModifiers) !== 0) {
+      return false;
+    }
+    const wmClass = global.display.focus_window?.get_wm_class() ?? null;
+    const chord = keysFor(action, wmClass, this.terminalWmClasses(), this.clipboardContent());
+    let time = GLib.get_monotonic_time();
+    for (const [name, pressed] of virtualKeySequence(chord)) {
+      this.virtualDevice.notify_keyval(time++, Clutter[`KEY_${name}`], pressed ? Clutter.KeyState.PRESSED : Clutter.KeyState.RELEASED);
+    }
+    return true;
   }
 
   private removeRefocusSource(): void {

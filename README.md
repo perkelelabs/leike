@@ -87,7 +87,7 @@ The bottom of each page shows the version: `Leike v1.2.3` for a release, or `Lei
 
 ## How it works
 
-Wayland has no command that tells an application to copy or paste. So Leike sends Ctrl+C, or Ctrl+Shift+C to a terminal. When you press Super+C, Super is still down, and an application does not copy on Super+Ctrl+C. GNOME Shell keeps one modifier state for its own shortcuts and one for the application. Leike sends its keys as input method keys, and these change only the state of the application: a Super release, then Ctrl+C, then a Super press. The application copies at the key press, and Super stays down for the next shortcut. Super held with V pressed three times pastes three times, and Super held with C and then V copies and pastes. See `docs/adr/0013-copy-paste-cut-send-forwarded-keys-at-the-key-press.md`.
+Wayland has no command that tells an application to copy or paste. So Leike sends Ctrl+C, or Ctrl+Shift+C to a terminal. On GNOME 46, when you press Super+C, Super is still down, and an application does not copy on Super+Ctrl+C. GNOME Shell keeps one modifier state for its own shortcuts and one for the application. Leike sends its keys as input method keys, and these change only the state of the application: a Super release, then Ctrl+C, then a Super press. The application copies at the key press, and Super stays down for the next shortcut. Super held with V pressed three times pastes three times, and Super held with C and then V copies and pastes. See `docs/adr/0013-copy-paste-cut-send-forwarded-keys-at-the-key-press.md`. On GNOME 51, Mutter no longer derives Wayland modifier state from forwarded input method keys, so Leike waits until the shortcut's modifiers are released and sends the chord through a Clutter virtual keyboard (release the letter before the modifier). See `docs/adr/0016-virtual-keyboard-injector-on-gnome-51.md`.
 
 Known limits:
 
@@ -161,6 +161,8 @@ gnome/install.sh
 dbus-run-session -- gnome-shell --headless --wayland --no-x11 --sm-disable \
   --mode=user --virtual-monitor 1280x800 --wayland-display=leike-sandbox-0
 ```
+
+Omit `--sm-disable` on GNOME 51, where the flag was removed.
 
 `XDG_SESSION_ID` keeps the headless shell away from the logind session of your real session. The headless shell has no window. Start applications in the same environment with `WAYLAND_DISPLAY=leike-sandbox-0`, and read the log in the terminal. Stop the shell with Ctrl+C.
 

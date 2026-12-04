@@ -4,6 +4,7 @@ import St from 'gi://St';
 import type { Entry, EntryType } from '@leike/core';
 import { ensureActorVisibleInScrollView } from 'resource:///org/gnome/shell/misc/animationUtils.js';
 import { listItems, rowTitle, type PopupModel, type TimeFormat } from './popup-model.ts';
+import { addPrimaryClick, verticalBoxProps } from './shell-compat.ts';
 
 const typeIcons: Record<EntryType, string> = {
   text: 'edit-paste-symbolic',
@@ -37,7 +38,7 @@ export class PopupList {
     private readonly time: TimeFormat,
     private readonly callbacks: ListCallbacks,
   ) {
-    this.box = new St.BoxLayout({ vertical: true, style_class: 'leike-list-box', x_expand: true });
+    this.box = new St.BoxLayout({ ...verticalBoxProps(), style_class: 'leike-list-box', x_expand: true });
     this.actor = new St.ScrollView({
       style_class: 'leike-list',
       hscrollbar_policy: St.PolicyType.NEVER,
@@ -134,13 +135,7 @@ export class PopupList {
       return Clutter.EVENT_PROPAGATE;
     });
     // The same click as a GNOME Shell menu item: a press and a release on the row, with no drag between them.
-    const click = new Clutter.ClickAction();
-    click.connect('clicked', () => {
-      if (click.get_button() === Clutter.BUTTON_PRIMARY) {
-        this.callbacks.activate(index);
-      }
-    });
-    row.add_action(click);
+    addPrimaryClick(row, () => this.callbacks.activate(index));
     return row;
   }
 

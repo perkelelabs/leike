@@ -8,6 +8,7 @@ import type { Injector } from './injector.ts';
 import { PopupList } from './popup-list.ts';
 import { commandForKey, pageStep, PopupModel, popupSize, timeFormat, typeFilterLabel, type PopupCommand } from './popup-model.ts';
 import { PopupPreview } from './popup-preview.ts';
+import { hasKeyboardGrab, onKeyPress, verticalBoxProps } from './shell-compat.ts';
 import type { HistoryStore } from './store.ts';
 
 export interface PopupServices {
@@ -66,7 +67,7 @@ export class HistoryPopup {
     backdrop.add_constraint(new Clutter.BindConstraint({ source: global.stage, coordinate: Clutter.BindCoordinate.ALL }));
     const box = new St.BoxLayout({
       style_class: 'modal-dialog leike-popup',
-      vertical: true,
+      ...verticalBoxProps(),
       reactive: true,
       width,
       height,
@@ -112,7 +113,7 @@ export class HistoryPopup {
 
     Main.layoutManager.modalDialogGroup.add_child(backdrop);
     const grab = Main.pushModal(backdrop, { actionMode: Shell.ActionMode.POPUP });
-    if ((grab.get_seat_state() & Clutter.GrabState.KEYBOARD) === 0) {
+    if (!hasKeyboardGrab(grab)) {
       // Another grab is active, for example a menu that is open.
       Main.popModal(grab);
       backdrop.destroy();
@@ -169,7 +170,8 @@ export class HistoryPopup {
       model.setQuery(search.get_text());
       this.refreshList();
     });
-    search.clutter_text.connect('key-press-event', (_actor, event: Clutter.Event) => this.onKeyPress(event));
+    search.clutter_text.activatable = false;
+    onKeyPress(search.clutter_text, (symbol, modifiers) => this.onKeyPress(symbol, modifiers));
 
     search.grab_key_focus();
     try {
@@ -195,13 +197,12 @@ export class HistoryPopup {
     this.close();
   }
 
-  private onKeyPress(event: Clutter.Event): boolean {
-    const modifiers = event.get_state();
+  private onKeyPress(symbol: number, modifiers: number): boolean {
     const mods = {
       shift: (modifiers & Clutter.ModifierType.SHIFT_MASK) !== 0,
       ctrl: (modifiers & Clutter.ModifierType.CONTROL_MASK) !== 0,
     };
-    const command = commandForKey(Clutter.keyval_name(event.get_key_symbol()) ?? '', mods, this.searchCursorAtEnd());
+    const command = commandForKey(Clutter.keyval_name(symbol) ?? '', mods, this.searchCursorAtEnd());
     if (command === null) {
       return Clutter.EVENT_PROPAGATE;
     }

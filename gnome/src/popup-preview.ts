@@ -4,6 +4,7 @@ import St from 'gi://St';
 import type { Entry } from '@leike/core';
 import { loadImage } from './popup-list.ts';
 import { colorCss, fitSize, informationRows, previewText, type TimeFormat } from './popup-model.ts';
+import { verticalBoxProps } from './shell-compat.ts';
 
 /** The right side: the preview of the selected entry and the Information table under it. */
 export class PopupPreview {
@@ -18,8 +19,8 @@ export class PopupPreview {
     private readonly time: TimeFormat,
     private readonly maxImageSize: [number, number],
   ) {
-    this.actor = new St.BoxLayout({ vertical: true, style_class: 'leike-preview', x_expand: true, y_expand: true });
-    this.content = new St.BoxLayout({ vertical: true, style_class: 'leike-preview-content', x_expand: true });
+    this.actor = new St.BoxLayout({ ...verticalBoxProps(), style_class: 'leike-preview', x_expand: true, y_expand: true });
+    this.content = new St.BoxLayout({ ...verticalBoxProps(), style_class: 'leike-preview-content', x_expand: true });
     this.scroll = new St.ScrollView({
       hscrollbar_policy: St.PolicyType.NEVER,
       vscrollbar_policy: St.PolicyType.AUTOMATIC,
@@ -27,7 +28,7 @@ export class PopupPreview {
       y_expand: true,
       child: this.content,
     });
-    this.info = new St.BoxLayout({ vertical: true, style_class: 'leike-info', x_expand: true });
+    this.info = new St.BoxLayout({ ...verticalBoxProps(), style_class: 'leike-info', x_expand: true });
     this.actor.add_child(this.scroll);
     this.actor.add_child(this.info);
   }

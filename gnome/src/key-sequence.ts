@@ -33,6 +33,21 @@ export function keySequence(chord: KeyChord, held: readonly Modifier[], down: re
   ];
 }
 
+/**
+ * Key sequence for a Clutter virtual keyboard once the user has released all
+ * modifiers (ADR-0016): Ctrl down, Shift down when the chord has it, the letter
+ * down and up, then the modifiers up in reverse order.
+ */
+export function virtualKeySequence(chord: KeyChord): KeyEvent[] {
+  const chordModifiers: KeyName[] = chord.shift ? ['Control_L', 'Shift_L'] : ['Control_L'];
+  return [
+    ...chordModifiers.map((name): KeyEvent => [name, true]),
+    [chord.key, true],
+    [chord.key, false],
+    ...chordModifiers.reverse().map((name): KeyEvent => [name, false]),
+  ];
+}
+
 // XKB key codes (the evdev code + 8) of a PC keyboard. The letters are at their QWERTY positions.
 const keyCodes: Readonly<Record<KeyName, number>> = {
   Shift_L: 50,
