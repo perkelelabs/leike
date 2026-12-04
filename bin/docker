@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Runs a build, test or pack command inside the Leike container image.
+# Builds the image automatically on first use. Works with Docker and Podman.
+#
+# Usage:
+#   bin/docker npm ci
+#   bin/docker npm run build
+#   bin/docker npm test
+#   bin/docker npm run pack
+#   bin/docker --rebuild [command...]
+set -euo pipefail
+
+repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
+image="${LEIKE_DOCKER_IMAGE:-leike-dev:latest}"
+
+if [[ -n "${CONTAINER_ENGINE:-}" ]]; then
+  engine="$CONTAINER_ENGINE"
+elif command -v docker >/dev/null 2>&1; then
+  engine="docker"
+elif command -v podman >/dev/null 2>&1; then
+  engine="podman"
+else
+  echo "error: neither docker nor podman found in PATH" >&2
+  exit 1
+fi
+
+rebuild=0
+if [[ "${1:-}" == "--rebuild" ]]; then
+  rebuild=1
+  shift
+fi
+
+if [[ $# -eq 0 && "$rebuild" -eq 0 ]]; then
+  cat >&2 <<'EOF'
+Usage: bin/docker [--rebuild] <command...>
+
+Examples:
+  bin/docker npm ci
+  bin/docker npm run build
+  bin/docker npm test
+  bin/docker npm run pack
+  bin/docker --rebuild npm test
+EOF
+  exit 2
+fi
+
+if [[ "$rebuild" -eq 1 ]] || ! "$engine" image inspect "$image" >/dev/null 2>&1; then
+  "$engine" build -t "$image" -f "$repo_dir/Dockerfile" "$repo_dir"
+fi
+
+if [[ $# -eq 0 ]]; then
+  exit 0
+fi
+
+is_podman=0
+if "$engine" --version 2>/dev/null | grep -qi podman; then
+  is_podman=1
+fi
+
+mount_opts=""
+if [[ -r /sys/fs/selinux/enforce ]] && [[ "$(cat /sys/fs/selinux/enforce)" == "1" ]]; then
+  mount_opts=":Z"
+fi
+
+run_args=(
+  --rm
+  -v "$repo_dir:/work${mount_opts}"
+  -w /work
+  -e HOME=/tmp
+  -e TMPDIR=/tmp
+  -e npm_config_cache=/tmp/.npm
+)
+
+if [[ "$is_podman" -eq 1 ]]; then
+  run_args+=(--userns=keep-id)
+else
+  run_args+=(--user "$(id -u):$(id -g)")
+fi
+
+if [[ -t 0 && -t 1 ]]; then
+  run_args+=(-it)
+fi
+
+exec "$engine" run "${run_args[@]}" "$image" "$@"

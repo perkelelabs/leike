@@ -1,0 +1,7 @@
+.git
+node_modules
+core/dist
+gnome/dist
+gnome/build
+**/coverage
+*.zip

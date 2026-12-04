@@ -128,6 +128,19 @@ npm run reload  # packs, installs the zip, disables and enables the extension
 
 `npm run reload` makes the shell read the schema again, so a new default works at once. The shell keeps the extension and prefs code until the next login.
 
+### Build with Docker
+
+To install dependencies, build, test and pack without installing Node.js, `gjs`, `glib-compile-schemas` or `zip` on the host, run the commands through `bin/docker` (works with Docker and Podman):
+
+```sh
+bin/docker npm ci
+bin/docker npm run build
+bin/docker npm test
+bin/docker npm run pack
+```
+
+`bin/docker` builds the image from `Dockerfile` on first use. Pass `--rebuild` to rebuild the image.
+
 ### Test coverage
 
 ```sh
@@ -189,6 +202,7 @@ The workflow needs the repository secret `RELEASE_BOT_TOKEN`, a token that can u
 
 - `core/`: the clipboard history data transforms, with no GNOME imports. A KDE, Windows or macOS front end can use the same core.
 - `gnome/`: the GNOME Shell extension, the schema in `gnome/schemas/` and the build scripts.
+- `bin/docker` and `Dockerfile`: container build and test runner, see Build with Docker.
 - `bin/release-github` and `.github/workflows/release.yml`: the release, see Publish a release.
 - `docs/adr/`: the architecture decisions. Read them before you change the architecture.
 
