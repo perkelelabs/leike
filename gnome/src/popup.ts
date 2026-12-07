@@ -85,11 +85,7 @@ export class HistoryPopup {
       accessible_name: 'Preferences',
       y_align: Clutter.ActorAlign.CENTER,
     });
-    settingsButton.connect('clicked', () => {
-      // Close first: the modal popup is above all windows and holds the keyboard.
-      this.close();
-      this.services.openPreferences();
-    });
+    settingsButton.connect('clicked', () => this.run('preferences'));
     header.add_child(search);
     header.add_child(filterLabel);
     header.add_child(settingsButton);
@@ -260,6 +256,11 @@ export class HistoryPopup {
         break;
       case 'close':
         this.close();
+        break;
+      case 'preferences':
+        // Close first: the modal popup is above all windows and holds the keyboard.
+        this.close();
+        this.services.openPreferences();
         break;
     }
   }

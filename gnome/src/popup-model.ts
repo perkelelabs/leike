@@ -27,7 +27,7 @@ export function nextTypeFilter(type: TypeFilter, back = false): TypeFilter {
   return cycle[(cycle.indexOf(type) + step) % cycle.length] ?? null;
 }
 
-export type PopupCommand = 'up' | 'down' | 'page-up' | 'page-down' | 'copy' | 'paste' | 'remove' | 'toggle-pin' | 'next-type' | 'previous-type' | 'close';
+export type PopupCommand = 'up' | 'down' | 'page-up' | 'page-down' | 'copy' | 'paste' | 'remove' | 'toggle-pin' | 'next-type' | 'previous-type' | 'close' | 'preferences';
 
 export interface KeyModifiers {
   shift: boolean;
@@ -48,6 +48,11 @@ const plainKeys: Record<string, PopupCommand> = {
   Escape: 'close',
 };
 
+const ctrlKeys: Record<string, PopupCommand> = {
+  p: 'toggle-pin',
+  comma: 'preferences',
+};
+
 const enterKeys = new Set(['Return', 'KP_Enter', 'ISO_Enter']);
 const deleteKeys = new Set(['Delete', 'KP_Delete']);
 
@@ -61,7 +66,7 @@ export function commandForKey(key: string, mods: KeyModifiers, searchCursorAtEnd
     return mods.shift ? 'copy' : 'paste';
   }
   if (mods.ctrl) {
-    return key.toLowerCase() === 'p' ? 'toggle-pin' : null;
+    return ctrlKeys[key.toLowerCase()] ?? null;
   }
   if (deleteKeys.has(key)) {
     return searchCursorAtEnd ? 'remove' : null;

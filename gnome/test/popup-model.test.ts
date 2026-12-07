@@ -77,6 +77,7 @@ test('commandForKey maps the list keys', () => {
   assert.equal(commandForKey('Escape', none), 'close');
   assert.equal(commandForKey('p', { shift: false, ctrl: true }), 'toggle-pin');
   assert.equal(commandForKey('P', { shift: true, ctrl: true }), 'toggle-pin');
+  assert.equal(commandForKey('comma', { shift: false, ctrl: true }), 'preferences');
 });
 
 test('commandForKey removes an entry with Delete only when the search cursor is at the end', () => {
@@ -91,6 +92,7 @@ test('commandForKey removes an entry with Delete only when the search cursor is 
 test('commandForKey leaves text keys to the search entry', () => {
   assert.equal(commandForKey('p', { shift: false, ctrl: false }), null);
   assert.equal(commandForKey('a', { shift: false, ctrl: true }), null);
+  assert.equal(commandForKey('comma', { shift: false, ctrl: false }), null);
   assert.equal(commandForKey('BackSpace', { shift: false, ctrl: false }), null);
   assert.equal(commandForKey('Left', { shift: false, ctrl: false }), null);
 });
