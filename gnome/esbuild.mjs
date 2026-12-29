@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
@@ -14,8 +15,9 @@ rmSync('dist', { recursive: true, force: true });
 rmSync('build', { recursive: true, force: true });
 mkdirSync('dist/schemas', { recursive: true });
 
-// Two bundles: gnome-shell loads extension.js, and a separate gjs process
-// loads prefs.js. Neither process can load the modules of the other.
+// Three bundles: gnome-shell loads the thin loader extension.js, which imports
+// the content-hashed leike-<hash>.js named in code-file (ADR-0017). A separate
+// gjs process loads prefs.js. Neither process can load the modules of the other.
 for (const name of ['extension', 'prefs']) {
   await build({
     ...shared,
@@ -24,6 +26,18 @@ for (const name of ['extension', 'prefs']) {
     external: ['gi://*', 'resource:///*'],
   });
 }
+
+const runtime = await build({
+  ...shared,
+  entryPoints: ['src/leike.ts'],
+  write: false,
+  external: ['gi://*', 'resource:///*'],
+});
+const runtimeBytes = runtime.outputFiles[0].contents;
+const hash = createHash('sha256').update(runtimeBytes).digest('hex').slice(0, 12);
+const codeFile = `leike-${hash}.js`;
+writeFileSync(`dist/${codeFile}`, runtimeBytes);
+writeFileSync('dist/code-file', `${codeFile}\n`);
 
 // The GJS smoke test runs these bundles outside gnome-shell, so they must
 // not import resource:///org/gnome/shell/*.

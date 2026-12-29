@@ -1,83 +1,97 @@
-import type Gio from 'gi://Gio';
+// GNOME Shell imports a module one time in a session, by its path (ADR-0017).
+// Thus this file only imports the bundle that code-file names (esbuild.mjs).
+// A disable and an enable then start a new version of Leike with no logout.
+// A new version of this file needs a new login.
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
-import { Clipboard } from './clipboard.ts';
-import { openPrefsOnFirstRun } from './first-run.ts';
-import { Injector } from './injector.ts';
-import { Keybindings } from './keybindings.ts';
-import { HistoryPopup } from './popup.ts';
-import { readSettings } from './settings.ts';
-import { HistoryStore } from './store.ts';
-import { Watcher } from './watcher.ts';
+
+interface LeikeInstance {
+  store: unknown;
+  clipboard: unknown;
+  injector: unknown;
+  popup: unknown;
+  enable(): void;
+  disable(): void;
+  openHistory(): void;
+}
+
+interface LeikeModule {
+  Leike: new (extension: Extension) => LeikeInstance;
+}
 
 export default class LeikeExtension extends Extension {
-  private settings: Gio.Settings | null = null;
-  private maxEntriesHandlerId = 0;
-  store: HistoryStore | null = null;
-  clipboard: Clipboard | null = null;
-  injector: Injector | null = null;
-  private watcher: Watcher | null = null;
-  private keybindings: Keybindings | null = null;
-  popup: HistoryPopup | null = null;
+  private token: object | null = null;
+  private leike: LeikeInstance | null = null;
 
+  get store(): unknown {
+    return this.leike?.store ?? null;
+  }
+
+  get clipboard(): unknown {
+    return this.leike?.clipboard ?? null;
+  }
+
+  get injector(): unknown {
+    return this.leike?.injector ?? null;
+  }
+
+  get popup(): unknown {
+    return this.leike?.popup ?? null;
+  }
+
+  // An error in enable() would set the state ERROR, and then GNOME Shell does
+  // no disable and no enable before the next login. Thus the error goes to the
+  // log, and the next `just install` can repair it.
   override enable(): void {
-    // GNOME Shell does not call disable() when enable() throws, so remove the parts that started.
-    try {
-      this.start();
-    } catch (error) {
-      this.disable();
-      throw error;
-    }
+    const token = {};
+    this.token = token;
+    void this.start(token);
   }
 
   override disable(): void {
-    this.popup?.destroy();
-    this.popup = null;
-    this.keybindings?.destroy();
-    this.keybindings = null;
-    this.injector?.destroy();
-    this.injector = null;
-    this.watcher?.destroy();
-    this.watcher = null;
-    this.clipboard?.destroy();
-    this.clipboard = null;
-    this.store?.destroy();
-    this.store = null;
-    if (this.maxEntriesHandlerId !== 0) {
-      this.settings?.disconnect(this.maxEntriesHandlerId);
-      this.maxEntriesHandlerId = 0;
-    }
-    this.settings = null;
+    this.token = null;
+    this.leike?.disable();
+    this.leike = null;
   }
 
-  /** The open-history shortcut calls this. */
   openHistory(): void {
-    this.popup?.open();
+    this.leike?.openHistory();
   }
 
-  private start(): void {
-    const settings = this.getSettings();
-    this.settings = settings;
-    const coreSettings = () => readSettings(settings);
+  private async start(token: object): Promise<void> {
+    try {
+      const { Leike } = await this.importCode();
+      // A disable came before the end of the import.
+      if (this.token !== token) {
+        return;
+      }
+      const leike = new Leike(this);
+      leike.enable();
+      this.leike = leike;
+    } catch (error) {
+      const detail = error instanceof Error && error.stack ? `${error.message}\n${error.stack}` : String(error);
+      console.error(`Leike: cannot start: ${detail}`);
+    }
+  }
 
-    this.store = new HistoryStore({ settings: coreSettings });
-    this.store.load();
-    this.maxEntriesHandlerId = settings.connect('changed::max-entries', () => this.store?.prune());
-    const clipboard = new Clipboard();
-    this.clipboard = clipboard;
-    this.watcher = new Watcher(clipboard, this.store, coreSettings);
-    this.injector = new Injector(() => settings.get_strv('terminal-wm-classes'), () => clipboard.content());
-    this.popup = new HistoryPopup({
-      store: this.store,
-      clipboard,
-      injector: this.injector,
-      openPreferences: () => this.openPreferences(),
+  private async importCode(): Promise<LeikeModule> {
+    const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+      this.dir.get_child('code-file').load_contents_async(null, (file, result) => {
+        try {
+          if (!file) {
+            reject(new Error('code-file handle is missing'));
+            return;
+          }
+          const [, contents] = file.load_contents_finish(result);
+          resolve(contents);
+        } catch (error) {
+          reject(error);
+        }
+      });
     });
-    this.keybindings = new Keybindings(settings, {
-      copy: () => this.injector?.send('copy'),
-      paste: () => this.injector?.send('paste'),
-      cut: () => this.injector?.send('cut'),
-      'open-history': () => this.openHistory(),
-    });
-    openPrefsOnFirstRun(settings, () => this.openPreferences());
+    const name = new TextDecoder().decode(bytes).trim();
+    if (!name || name.includes('/')) {
+      throw new Error(`Invalid code-file entry: ${JSON.stringify(name)}`);
+    }
+    return (await import(this.dir.get_child(name).get_uri())) as LeikeModule;
   }
 }

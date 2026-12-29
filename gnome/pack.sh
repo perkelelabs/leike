@@ -13,8 +13,9 @@ zip_file="$repo_dir/$uuid.zip"
 
 # GNOME Shell 44 and later compile the schema at install. The gjs.guide
 # port guide for GNOME 44 says not to ship gschemas.compiled.
+code_file="$(/usr/bin/cat "$gnome_dir/dist/code-file")"
 rm -f "$zip_file"
 (cd "$gnome_dir/dist" && zip -r -X "$zip_file" \
-  extension.js prefs.js metadata.json stylesheet.css schemas LICENSE \
+  extension.js code-file "$code_file" prefs.js metadata.json stylesheet.css schemas LICENSE \
   -x schemas/gschemas.compiled)
 echo "Wrote $zip_file"

@@ -116,17 +116,30 @@ When `history.json` is not valid, Leike moves it to `history.json.broken-<time>`
 
 ## Build from source
 
-You need Node.js 22.18 or later, npm, `glib-compile-schemas`, `gjs` and `zip`. The tests of the GNOME layer run TypeScript files with Node.js directly, and Node.js does that with no flag from version 22.18.
+You need Node.js 22.18 or later, npm, `glib-compile-schemas`, `gjs`, `zip` and `unzip`. The tests of the GNOME layer run TypeScript files with Node.js directly, and Node.js does that with no flag from version 22.18.
+
+With [`just`](https://github.com/casey/just) (`just` lists all recipes):
 
 ```sh
 npm install
-npm run build   # core with tsc, extension with esbuild, to gnome/dist/
-npm test        # unit tests and the GJS tests
-npm run pack    # writes leike@repo.pet.zip
-npm run reload  # packs, installs the zip, disables and enables the extension
+just build          # core with tsc, extension with esbuild, to gnome/dist/
+just test           # unit tests and the GJS tests
+just pack           # writes leike@repo.pet.zip
+just install        # packs, installs and replaces the running extension with no logout
+just uninstall      # disables and removes the extension; keeps ~/.local/share/leike
 ```
 
-`npm run reload` makes the shell read the schema again, so a new default works at once. The shell keeps the extension and prefs code until the next login.
+The same build, test, pack, reload and preferences tasks also run with npm:
+
+```sh
+npm install
+npm run build       # core with tsc, extension with esbuild, to gnome/dist/
+npm test            # unit tests and the GJS tests
+npm run pack        # writes leike@repo.pet.zip
+npm run reload      # packs, installs and replaces the running extension with no logout
+```
+
+`just install` (and `npm run reload`) installs the package for the current user and, when the extension is active, disables and enables it so GNOME Shell loads the new bundle, schema and stylesheet with no logout (see `docs/adr/0017-hot-replace-extension-code-with-hashed-bundle.md`). The first install, and any change to the thin loader `extension.js`, still require a logout and login; the command tells you when a logout is needed. GNOME Shell reads `metadata.json` at the next login.
 
 ### Build with Docker
 
@@ -182,8 +195,8 @@ Omit `--sm-disable` on GNOME 51, where the flag was removed.
 ### Preview the preferences window
 
 ```sh
-npm run prefs                 # uses your real settings
-npm run prefs-sandbox         # uses temporary settings, nothing real changes
+just prefs                    # uses your real settings (or: npm run prefs)
+just prefs-sandbox            # uses temporary settings (or: npm run prefs-sandbox)
 ```
 
 `gnome/prefs-dev.sh` builds `gnome/dist` and opens `gnome/dist/prefs.js` with `gnome/test/prefs-launcher.js`. The window uses the schema in `gnome/dist/schemas`, not the installed schema.
@@ -191,7 +204,7 @@ npm run prefs-sandbox         # uses temporary settings, nothing real changes
 ## Publish a release
 
 ```sh
-bin/release-github v1.2.3    # or major, minor or patch
+just release v1.2.3          # or major, minor or patch (or: bin/release-github ...)
 ```
 
 The script makes a draft GitHub release at HEAD, with notes from the conventional commits since the previous `v*` tag. Then it starts `.github/workflows/release.yml`. The workflow runs the tests, writes the version to `version-name` in `metadata.json`, packs `leike@repo.pet.zip` and attaches the zip to the draft. When the build is done, the script opens the draft. Examine the draft and press **Publish release**. Publishing creates the git tag. Then upload the same zip at https://extensions.gnome.org/upload/.
@@ -201,7 +214,8 @@ The workflow needs the repository secret `RELEASE_BOT_TOKEN`, a token that can u
 ## Repository layout
 
 - `core/`: the clipboard history data transforms, with no GNOME imports. A KDE, Windows or macOS front end can use the same core.
-- `gnome/`: the GNOME Shell extension, the schema in `gnome/schemas/` and the build scripts.
+- `gnome/`: the GNOME Shell extension, the schema in `gnome/schemas/` and the build and install scripts.
+- `justfile`: task runner entry points for build, test, pack, install, uninstall, preferences and release.
 - `bin/docker` and `Dockerfile`: container build and test runner, see Build with Docker.
 - `bin/release-github` and `.github/workflows/release.yml`: the release, see Publish a release.
 - `docs/adr/`: the architecture decisions. Read them before you change the architecture.
